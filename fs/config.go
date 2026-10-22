@@ -516,6 +516,26 @@ var ConfigOptionsInfo = Options{{
 	Help:    "Disable HTTP/2 in the global transport",
 	Groups:  "Networking",
 }, {
+	Name:    "multi_nic",
+	Default: false,
+	Help:    "Distribute new IPv4 TCP connections over configured Windows interfaces",
+	Groups:  "Networking",
+}, {
+	Name:    "multi_nic_interfaces",
+	Default: CommaSepList{},
+	Help:    "Comma separated Windows adapter names or GUIDs for --multi-nic",
+	Groups:  "Networking",
+}, {
+	Name:    "multi_nic_policy",
+	Default: "round-robin",
+	Help:    "Connection scheduling policy: round-robin or weighted-round-robin",
+	Groups:  "Networking",
+}, {
+	Name:    "multi_nic_weights",
+	Default: CommaSepList{},
+	Help:    "Comma separated positive connection weights for --multi-nic-interfaces",
+	Groups:  "Networking",
+}, {
 	Name:    "human_readable",
 	Default: false,
 	Help:    "Print numbers in a human-readable format, sizes with suffix Ki|Mi|Gi|Ti|Pi",
@@ -640,6 +660,10 @@ type ConfigInfo struct {
 	TPSLimit                   float64           `config:"tpslimit"`
 	TPSLimitBurst              int               `config:"tpslimit_burst"`
 	BindAddr                   net.IP            `config:"bind_addr"`
+	MultiNIC                   bool              `config:"multi_nic"`            // MultiNIC enables Windows IPv4 interface scheduling.
+	MultiNICInterfaces         CommaSepList      `config:"multi_nic_interfaces"` // MultiNICInterfaces selects adapter aliases or persistent GUIDs.
+	MultiNICPolicy             string            `config:"multi_nic_policy"`     // MultiNICPolicy selects round-robin or weighted-round-robin.
+	MultiNICWeights            CommaSepList      `config:"multi_nic_weights"`    // MultiNICWeights contains one positive connection weight per adapter.
 	DisableFeatures            []string          `config:"disable"`
 	UserAgent                  string            `config:"user_agent"`
 	Immutable                  bool              `config:"immutable"`
@@ -715,6 +739,9 @@ var LogReload = func(*ConfigInfo) error { return nil }
 
 // Reload assumes the config has been edited and does what is necessary to make it live
 func (ci *ConfigInfo) Reload(ctx context.Context) error {
+	if err := ci.ValidateMultiNIC(); err != nil {
+		return err
+	}
 	// Set -vv if --dump is in use
 	if ci.Dump != 0 && ci.LogLevel != LogLevelDebug {
 		Logf(nil, "Automatically setting -vv as --dump is enabled")

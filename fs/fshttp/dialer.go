@@ -17,8 +17,10 @@ import (
 // Dialer structure contains default dialer and timeout, tclass support
 type Dialer struct {
 	net.Dialer
-	timeout time.Duration
-	tclass  int
+	timeout     time.Duration
+	tclass      int
+	multiNIC    *multiNIC
+	multiNICErr error
 }
 
 // NewDialer creates a Dialer structure with Timeout, Keepalive,
@@ -36,6 +38,7 @@ func NewDialer(ctx context.Context) *Dialer {
 	if ci.BindAddr != nil {
 		dialer.Dialer.LocalAddr = &net.TCPAddr{IP: ci.BindAddr}
 	}
+	dialer.multiNIC, dialer.multiNICErr = getMultiNIC(ci)
 	return dialer
 }
 
@@ -59,7 +62,16 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 		}
 	}
 
-	c, err := d.Dialer.DialContext(ctx, network, address)
+	if d.multiNICErr != nil {
+		return nil, d.multiNICErr
+	}
+	var c net.Conn
+	var err error
+	if d.multiNIC != nil {
+		c, err = d.multiNIC.dialContext(ctx, d.Dialer, network, address)
+	} else {
+		c, err = d.Dialer.DialContext(ctx, network, address)
+	}
 	if err != nil {
 		return c, err
 	}
